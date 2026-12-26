@@ -1,0 +1,51 @@
+name: Decompila JAR
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['**/*.jar']
+
+permissions:
+  contents: read
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Scarica Vineflower
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/vineflower.jar" \
+            https://github.com/Vineflower/vineflower/releases/download/1.11.1/vineflower-1.11.1.jar
+
+      - name: Decompila tutti i JAR
+        shell: bash
+        run: |
+          count=0
+          while IFS= read -r -d '' jar; do
+            rel="${jar#./}"
+            out="sources/${rel%.jar}"
+            mkdir -p "$out"
+            echo "Decompilo $rel"
+            java -jar "$RUNNER_TEMP/vineflower.jar" "$jar" "$out"
+            count=$((count+1))
+          done < <(find . -name '*.jar' -not -path './sources/*' -not -path './gradle/wrapper/*' -not -path './.mvn/*' -print0)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::Nessun file .jar trovato"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-code
+          path: sources/
+          if-no-files-found: error
+          
